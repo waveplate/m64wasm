@@ -890,6 +890,11 @@
                     </button>
                 </div>
                 <p class="focus-hint">Drop a .z64, .n64 or .v64 file here to play.</p>
+                <p class="focus-hint">
+                    <a class="text-light" href="https://archive.org/download/Smash64/Super%20Smash%20Bros.%20%28USA%29.z64"
+                        target="_blank" rel="noopener noreferrer"><u>Download Super Smash Bros. (USA) from Internet Archive</u></a>
+                    and open it with <strong>Load ROM</strong>.
+                </p>
                 <div class="focus-catalog" rv-show="data.hasRoms">
                     <select class="form-control" id="romselect" aria-label="Game catalog">
                         <option rv-each-rom="data.romList" rv-value="rom.url">{rom.title}</option>
