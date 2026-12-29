@@ -1,57 +1,78 @@
-# m64wasm
+# <img src="m64-webui/screenshots/m64-mark.svg" alt="" width="40"> m64wasm
 
-m64wasm adds online multiplayer to the N64Wasm Nintendo 64 emulator. Two to four players can play together from their own browsers using a keyboard, gamepad, or touch controls.
+A Nintendo 64 emulator for the web. Play solo or online with up to three friends.
 
-[Play m64wasm on GitHub Pages](https://waveplate.github.io/m64wasm/)
+**[Play in your browser](https://waveplate.github.io/m64wasm/)** · [Netplay guide](m64-webui/NETPLAY.md) · [Local setup](#local-development) · [Build from source](m64-webui/NETPLAY.md#build)
 
-## Play with friends
+![Loading Coast Run 64, steering the car, then setting up a four-player WebRTC room](m64-webui/screenshots/m64wasm.gif)
 
-Use **Load ROM** to open a game you provide, then open **Netplay** in the top right. You can also browse rooms before loading a game.
+## Playing a game
 
-- **Direct WebRTC** lets you click **Host Direct Game** and share an invite link. The host's browser coordinates the room and can send the ROM directly to guests.
-- **Online rooms** lets you browse open rooms, use **Quick Match**, or click **Create Room** and send an invite. Hosts can hide rooms, approve joins with **Do Not Disturb**, and choose whether to wait for every player slot to fill. Guests can use **Load & Join** when the game is available from their browser's local library, the catalog, or the relay's optional ROM cache.
+Drop a `.z64`, `.n64`, or `.v64` file onto the player, or select **Load ROM**. Games aren't included. Once you've opened a game, you can launch it again from **Game library** in the same browser.
 
-Each browser runs the same game locally. In three- and four-player matches with updated browsers, the host can keep the game moving through guest lag. For each missing guest, the host briefly holds the last input, then releases the controls. Everyone uses the same inputs. Two-player matches and rooms with older clients wait for every player.
+Press <kbd>Enter</kbd> for Start, <kbd>D</kbd> for A, and <kbd>S</kbd> for B. Open **Controls** to see or change the keyboard and gamepad mappings. On mobile, use the touch controls.
 
-The host supplies the starting emulator state and save data, and the room can resynchronize from the host when players' states diverge. The browser keeps a local ROM library and named save states for later sessions. [Netplay guide](m64-webui/NETPLAY.md)
+Open **Save states**, enter a name, and click **Save**. Next time, choose **Load state** on the start screen. If the ROM is no longer cached, open the same file first. Use **Download** to back up a state before clearing site data.
 
-## Repository layout
+If a game starts with a blank screen, try **Software Renderer** in **Settings**, then reload the ROM. The homebrew demo above, *Coast Run 64*, uses this renderer.
 
-- **`m64-webui/`** holds the browser client, emulator source, prebuilt WebAssembly, and Node.js reference relay. [Web UI guide](m64-webui/README.md)
-- **`m64-netplayd/`** holds the Rust daemon for dedicated rooms and the optional temporary ROM cache. Browsers connect over WebTransport or fall back to secure WebSocket. [Daemon guide](m64-netplayd/README.md)
+## Netplay
 
-GitHub Pages serves the prebuilt `m64-webui/dist/` files from the `gh-pages` branch. Online rooms connect to the separate netplay relay.
+Each browser runs the game locally. Players exchange controller inputs rather than streaming video. The host supplies the starting state and save data, and can resynchronize the room if the emulators drift apart.
+
+A match starts when the second player joins. Select **Pause If Room Not Full** to wait for everyone. Two-player games wait for both players' inputs each frame. With three or four players on current clients, the host can [keep the game running through guest lag](m64-webui/NETPLAY.md#playing-with-a-slow-connection).
+
+### Direct WebRTC
+
+Load a game and open **Netplay**. Select **Direct WebRTC**, set the player count, and click **Host Direct Game**. Use **Copy invite** to send the link privately.
+
+When a guest opens the link, their browser checks for a cached copy of the game. If it can't find one, your browser sends them the ROM directly. Only share games you have permission to distribute.
+
+### Online rooms
+
+If you can't connect directly, try **Online rooms**. You can browse the room list before loading a game. **Load & Join** looks for the ROM in your library, the catalog, or the relay's optional ROM cache.
+
+With a game loaded, **Quick Match** joins a compatible room or creates one. **Create Room** always starts a new room. Use **Hidden** to keep it off the public list or **Do Not Disturb** to approve each new player.
 
 ## Local development
 
-Serve the prebuilt web UI from the repository root.
+The [web client](m64-webui/README.md) includes a prebuilt WebAssembly binary. From the repository root:
 
 ```sh
 python3 -m http.server 8000 --directory m64-webui/dist
 ```
 
-Open `http://localhost:8000` and choose **Load ROM**. For dedicated relay development, start `netplayd` in a second terminal.
+Open [localhost:8000](http://localhost:8000). You only need [Emscripten 2.0.7](m64-webui/NETPLAY.md#build) if you're rebuilding the emulator. GitHub Pages serves `m64-webui/dist/` from the `gh-pages` branch.
+
+### Running a relay
+
+Online rooms use `netplay.omegaware.ca` by default. Direct WebRTC doesn't need a room relay. To run the [Rust relay](m64-netplayd/README.md) locally:
 
 ```sh
 cargo run --locked --release --manifest-path m64-netplayd/Cargo.toml
 ```
 
-The web UI defaults to `netplay.omegaware.ca`. To test against your own daemon, open **Netplay → Connection settings** and enter its TLS-enabled endpoint, such as `netplay.example/netplay`, in the **Netplay server** field. The netplay guide also covers rebuilding the emulator with Emscripten. [Daemon TLS setup](m64-netplayd/README.md#webtransport-deployment) · [Emulator build instructions](m64-webui/NETPLAY.md#build)
+[Configure TLS](m64-netplayd/README.md#webtransport-deployment), then open **Connection settings** in **Netplay**. Enter the endpoint without a scheme in **Netplay server**, for example `netplay.example/netplay`. The client tries WebTransport first and falls back to secure WebSocket.
 
-## Run tests
+### Tests
 
-Use Node 24 and Rust for the regression suites, including the loopback tests:
+The web client and [reference relay](m64-webui/server/netplay/) use Node.js 24 for tests. The dedicated relay uses Rust.
 
 ```sh
 npm ci --prefix tools/coverage
 npm --prefix m64-webui/server/netplay install --no-package-lock
-node --test m64-webui/test/*.test.js m64-webui/server/netplay/netplay-relay.test.js m64-webui/server/netplay/netplay-relay.unit.test.js
+node --test m64-webui/test/*.test.js \
+  m64-webui/server/netplay/netplay-relay.test.js \
+  m64-webui/server/netplay/netplay-relay.unit.test.js
 cargo test --locked --manifest-path m64-netplayd/Cargo.toml
 ```
 
-The [WebAssembly workflow](.github/workflows/wasm.yml) runs Web UI regressions and builds the emulator from source with Emscripten 2.0.7 on pull requests and pushes to `main`.
+The [WebAssembly workflow](.github/workflows/wasm.yml) runs the web tests and rebuilds the emulator on pull requests and pushes to `main`.
 
-Run the [repository-wide coverage workflow](.github/workflows/unit-coverage.yml) manually to audit additional targets. With Python 3.12, Clang/LLVM 18, CMake and Ninja, run the web and native collectors from the repository root:
+<details>
+<summary>Coverage audit</summary>
+
+Run the [coverage workflow](.github/workflows/unit-coverage.yml) manually for all seven targets. To collect web and native coverage locally, install Python 3.12, Clang/LLVM 18, CMake and Ninja, then run:
 
 ```sh
 export COVERAGE_DIR="$(mktemp -d)"
@@ -61,8 +82,10 @@ python3 tools/coverage/run.py collect web
 python3 tools/coverage/run.py collect native
 ```
 
-The full coverage audit also collects PHP, Rust, ISA, shader and script evidence. Run `python3 tools/coverage/run.py check` with all seven reports from the same revision in `$COVERAGE_DIR`. See `summary.md` for misses and unmeasured builds. Exit code 1 reports incomplete coverage. Exit code 2 reports missing or invalid evidence.
+`python3 tools/coverage/run.py check` expects reports for web, native, PHP, Rust, ISA, shaders and scripts from the same revision in `$COVERAGE_DIR`. See `summary.md` for uncovered or unmeasured code. Exit status 1 means coverage is incomplete; 2 means evidence is missing or invalid.
 
-## Credits
+</details>
 
-m64wasm builds on Neil Barkhina's N64Wasm. [Upstream repository](https://github.com/nbarkhina/N64Wasm) · [Web UI license](m64-webui/LICENSE) · [Daemon license](m64-netplayd/LICENSE)
+---
+
+Based on [N64Wasm](https://github.com/nbarkhina/N64Wasm) by Neil Barkhina. [Web UI license](m64-webui/LICENSE) · [Daemon license](m64-netplayd/LICENSE)
