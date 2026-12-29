@@ -165,6 +165,7 @@ class N64ServerlessHostSession {
         this.playerNames = new Map();
         this.pendingJoins = new Map();
         this.nextJoinRequestId = 1;
+        this.pausingMove = false;
         this.startingRoom = false;
         this.pendingControl = [];
         this.closed = false;
@@ -451,36 +452,51 @@ class N64ServerlessHostSession {
     }
 
     movePlayer(message) {
-        if (!this.room || !Number.isInteger(message.player) ||
-            !Number.isInteger(message.target) || message.player < 1 ||
-            message.player > this.room.maxPlayers || message.target < 1 ||
-            message.target > this.room.maxPlayers ||
-            message.player === message.target ||
-            !this.connectedPlayers().includes(message.player)) {
+        const room = this.room;
+        const player = message.player;
+        const target = message.target;
+        if (!room || this.pausingMove || !Number.isInteger(player) ||
+            !Number.isInteger(target) || player < 1 || player > room.maxPlayers ||
+            target < 1 || target > room.maxPlayers || player === target ||
+            (player !== 1 && !this.playerPeers.has(player))) {
             this.rejectLocal('Player slot move is invalid.');
             return;
         }
-        const player = message.player;
-        const target = message.target;
-        if ((player === 1 || target === 1) &&
-            !this.connectedPlayers().includes(target)) {
+        const sourcePeer = this.playerPeers.get(player);
+        const targetPeer = this.playerPeers.get(target);
+        if (player === 1 && !targetPeer) {
             this.rejectLocal(
                 'Player 1 can only be swapped with another connected player.');
             return;
         }
-        const wasRunning = this.room.state === 'running';
-        this.room.state = 'lobby';
-        if (wasRunning)
-            this.broadcastJson({ type: 'pause', reason: 'players_moved' });
-
-        if (player === 1 || target === 1) {
-            const remotePlayer = player === 1 ? target : player;
-            const newHostPeer = this.playerPeers.get(remotePlayer);
-            if (!newHostPeer) {
-                this.rejectLocal('The selected new host is no longer connected.');
+        const swapHost = player === 1 || target === 1;
+        if (room.state === 'running') {
+            // A pause callback can disconnect or replace either guest. Keep
+            // the lobby from restarting until every player has seen the pause.
+            room.state = 'lobby';
+            this.pausingMove = true;
+            try {
+                this.broadcastJson({ type: 'pause', reason: 'players_moved' });
+            } finally {
+                this.pausingMove = false;
+            }
+            if (this.transport.closed || this.room !== room)
+                return;
+            if (this.playerPeers.get(player) !== sourcePeer ||
+                this.playerPeers.get(target) !== targetPeer ||
+                target > room.maxPlayers) {
+                this.rejectLocal(swapHost ?
+                    'The selected new host is no longer connected.' :
+                    !this.playerPeers.has(player) ?
+                        'The selected player is no longer connected.' :
+                        'The selected player slots changed during the move.');
                 this.startRoom();
                 return;
             }
+        }
+
+        if (swapHost) {
+            const newHostPeer = player === 1 ? targetPeer : sourcePeer;
             const selfId = this.transport.provider &&
                 this.transport.provider.selfId || '';
             const assignments = [];
@@ -515,8 +531,6 @@ class N64ServerlessHostSession {
             return;
         }
 
-        const sourcePeer = this.playerPeers.get(player);
-        const targetPeer = this.playerPeers.get(target);
         const sourceName = this.playerNames.get(player) ||
             'Player_' + player;
         const targetName = targetPeer ?
@@ -601,7 +615,8 @@ class N64ServerlessHostSession {
     }
 
     startRoom() {
-        if (!this.room || this.room.state !== 'lobby' ||
+        if (this.pausingMove || this.transport.closed ||
+            !this.room || this.room.state !== 'lobby' ||
             this.connectedPlayers().length < N64_SERVERLESS_MIN_PLAYERS ||
             (this.room.waitForFull &&
                 this.connectedPlayers().length < this.room.maxPlayers))
@@ -620,6 +635,8 @@ class N64ServerlessHostSession {
     }
 
     sendToPlayer(player, message) {
+        if (this.transport.closed)
+            return;
         if (player === 1) {
             this.transport.deliverLocalJson(message);
             return;
@@ -866,7 +883,8 @@ class N64ServerlessHostSession {
 
         const forwarded = Object.assign({}, message, { player: player });
         if (player !== 1 &&
-            (message.type === 'state_hash' ||
+            ((message.type === 'input' && message.input_epoch !== undefined) ||
+             message.type === 'state_hash' ||
              message.type === 'state_sync_ack' ||
              message.type === 'checkpoint_digest' ||
              message.type === 'checkpoint_ready' ||
@@ -1720,7 +1738,12 @@ class N64ServerlessNetplayTransport {
         if (!this.acceptedPeers.has(peerId))
             return;
         void this.sendAction(this.controlAction, message, peerId)
-            .catch((error) => this.emitError(error));
+            .catch((error) => {
+                // A departing guest's last write may reject after the
+                // coordinator has already restarted the remaining players.
+                if (!this.closed && this.acceptedPeers.has(peerId))
+                    this.emitError(error);
+            });
     }
 
     sendBinaryToPeers(data, peerIds) {

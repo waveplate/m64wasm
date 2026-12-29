@@ -1,0 +1,389 @@
+@font-face {
+    font-family: 'Space Grotesk';
+    src: url('focus/space-grotesk.woff2') format('woff2');
+    font-display: swap;
+}
+
+@font-face {
+    font-family: 'Space Grotesk';
+    src: url('focus/space-grotesk-bold.woff2') format('woff2');
+    font-weight: 700;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: 'Barlow Condensed';
+    src: url('focus/barlow-condensed.woff2') format('woff2');
+    font-weight: 900;
+    font-style: italic;
+    font-display: swap;
+}
+
+:root {
+    --focus-panel: #1d192b;
+    --focus-line: #ffffff29;
+    --focus-muted: #c5bfd6;
+    --focus-accent: #c7baff;
+    --focus-ink: #faf9ff;
+    --focus-glass: #171122c9;
+    --focus-edge: clamp(14px, 2.4vw, 48px);
+    --focus-bar: 64px;
+}
+
+body {
+    background: #0e0c14;
+    font-family: 'Space Grotesk', system-ui, sans-serif;
+}
+
+#applicationShell {
+    height: 100dvh;
+    position: relative;
+    color: var(--focus-ink);
+    background: linear-gradient(#100c22c9, transparent 32%, transparent 66%, #0e0b18b3),
+        linear-gradient(90deg, #0e091fd9, #21183247 55%, transparent 82%),
+        #261d3e url('focus/coast.webp') center 64% / cover no-repeat;
+}
+
+#maindiv, #topPanel { height: 100%; }
+
+#topPanel {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    padding: max(16px, env(safe-area-inset-top)) var(--focus-edge)
+        max(16px, env(safe-area-inset-bottom));
+}
+
+.focus-header, .focus-actions, .focus-button, .focus-brand, .focus-transport,
+.focus-volume, .focus-display, .focus-session, .focus-catalog {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.focus-header { gap: 20px; min-width: 0; }
+.focus-header, .focus-transport { position: relative; z-index: 2; }
+.focus-brand {
+    font: 1000 30px/1 Arial, sans-serif;
+    letter-spacing: -.085em;
+    transform: skew(-10deg);
+    color: white;
+}
+
+.focus-brand i {
+    width: 1.05em;
+    height: .74em;
+    transform: skew(-10deg);
+    background: linear-gradient(90deg, #4d7aff 22%, transparent 22% 26%,
+        #19c77e 26% 47%, transparent 47% 52%, #ffca32 52% 74%,
+        transparent 74% 78%, #ff514a 78%);
+}
+
+.focus-button {
+    justify-content: center;
+    min-height: 44px;
+    padding: 0 16px;
+    background: var(--focus-glass);
+    color: var(--focus-ink);
+    backdrop-filter: blur(16px);
+    border: 1px solid var(--focus-line);
+    border-radius: 10px;
+    font-size: .94rem;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.focus-button .material-icons, .focus-volume .material-icons { font-size: 21px; }
+.focus-button:disabled, .rom-library-game:disabled { opacity: .55; cursor: default; }
+.focus-button:hover:enabled, .rom-library-game:hover:enabled { background: #43395e; }
+.focus-button:focus-visible, .focus-dialog :focus-visible, #topPanel :focus-visible {
+    outline: 3px solid #f6d269;
+    outline-offset: 2px;
+}
+
+.focus-primary, .focus-dialog .btn-primary, #mobileButtons .btn-primary {
+    color: #221b3c;
+    background: var(--focus-accent);
+    border-color: transparent;
+}
+
+.focus-primary:hover:enabled, .focus-dialog .btn-primary:hover { background: #e1daff; color: #221b3c; }
+#focusLibrary { min-width: 0; }
+.focus-game-name { overflow: hidden; text-overflow: ellipsis; }
+#focusNetplay { margin-left: auto; }
+
+#dropArea, #focusPaused {
+    grid-row: 2;
+    min-width: 0;
+    align-content: safe center;
+    padding: 24px 4vw;
+    overflow: auto;
+}
+
+#dropArea.is-dragging {
+    background: #22174299;
+    outline: 2px dashed var(--focus-accent);
+    outline-offset: -8px;
+    border-radius: 16px;
+}
+
+.focus-kicker {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    font: 700 clamp(.73rem, .94vw, 1.125rem) monospace;
+    text-transform: uppercase;
+    letter-spacing: .12em;
+}
+
+.focus-kicker::before {
+    content: '';
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--focus-accent);
+}
+
+.focus-kicker span { opacity: .65; }
+#dropArea h1, #focusPaused h2 {
+    margin: 12px 0 32px -.025em;
+    font: italic 900 clamp(56px, min(8.8vw, 15dvh), 180px)/.98 'Barlow Condensed', sans-serif;
+    text-transform: uppercase;
+    letter-spacing: -.02em;
+    overflow-wrap: anywhere;
+    text-shadow: 0 .055em #24183977;
+}
+
+.focus-actions .focus-button { min-height: 52px; padding: 0 24px; font-size: 1rem; }
+.focus-hint { margin: 18px 0 0; font-size: .95rem; text-shadow: 0 1px 6px #0b0616; }
+.focus-catalog { max-width: 420px; margin-top: 24px; }
+.preload-options .card { color: #231f31; }
+
+.focus-transport {
+    grid-row: 3;
+    height: var(--focus-bar);
+    min-width: 0;
+    gap: 2px;
+    padding: 8px 14px;
+    border-radius: 14px;
+    background: #14101fdb;
+    border: 1px solid var(--focus-line);
+    backdrop-filter: blur(18px);
+    box-shadow: 0 10px 26px #0d081e33;
+}
+
+.focus-transport .focus-button {
+    background: none;
+    border: none;
+    padding: 0 14px;
+    backdrop-filter: none;
+}
+
+.focus-display, .focus-session { gap: 0; }
+.focus-display { border-left: 1px solid var(--focus-line); padding-left: 8px; }
+.focus-display .focus-button { width: 44px; padding: 0; }
+.focus-volume { margin: 0 auto 0 8px; padding-right: 14px; }
+.focus-volume input { accent-color: var(--focus-accent); width: clamp(75px, 9vw, 170px); height: 44px; }
+.focus-playing .focus-volume { margin: 0 0 0 auto; }
+
+/* Keep the application canvas intact and let the emulator set its internal resolution. */
+.focus-playing #applicationShell { background: #0c0a12; }
+#canvasDiv {
+    position: absolute;
+    inset: 76px var(--focus-edge) calc(var(--focus-bar) + 28px);
+    display: grid;
+    place-items: center;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+}
+
+#canvasDiv #canvas {
+    width: var(--emulator-size, 100%);
+    height: var(--emulator-size, 100%);
+    object-fit: contain;
+}
+
+#canvas:fullscreen { width: 100% !important; height: 100%; object-fit: contain; background: black; }
+#focusPaused {
+    position: relative;
+    z-index: 1;
+    margin-inline: calc(-1 * var(--focus-edge));
+    padding-inline: calc(4vw + var(--focus-edge));
+    background: linear-gradient(90deg, #100c21ee, #170e2b55 80%);
+}
+
+#focusPaused h2 { max-width: 18ch; font-size: clamp(42px, min(7vw, 11dvh), 120px); }
+#netplayStatsBar { top: 78px; right: var(--focus-edge); max-height: calc(100% - 185px); }
+#lblErrorOuter { position: absolute; z-index: 3; top: 65px; left: var(--focus-edge); right: var(--focus-edge); }
+
+/* The library, saves and boot status share a surface; native dialogs manage focus. */
+/* Bootstrap's element reset otherwise displays dialogs even after close(). */
+.focus-dialog:not([open]) { display: none; }
+.focus-dialog, .rom-loading-card {
+    width: min(500px, calc(100vw - 32px));
+    max-height: calc(100dvh - 48px);
+    overflow: auto;
+    overscroll-behavior: contain;
+    padding: clamp(16px, 3vw, 30px);
+    border: 1px solid var(--focus-line);
+    border-radius: 18px;
+    background: var(--focus-panel);
+    color: var(--focus-ink);
+    box-shadow: 0 24px 70px #08061377;
+    color-scheme: dark;
+}
+
+.focus-dialog::backdrop, #romLoadingOverlay { background: #080515aa; backdrop-filter: blur(7px); }
+.focus-dialog h2, #saveStateManagerTitle, #romLoadingTitle {
+    margin: 0;
+    font-size: 1.6rem;
+    font-weight: 700;
+    letter-spacing: -.04em;
+}
+
+.focus-dialog .text-muted { color: var(--focus-muted) !important; }
+.app-popover-header { margin-bottom: 20px; }
+.app-popover-header button { padding: 0; width: 44px; min-height: 44px; font-size: 24px; color: white; }
+.focus-dialog .btn-outline-danger { color: #ffb4bf; border-color: #b5697d; }
+.focus-dialog .btn-outline-danger:hover { background: #7a243d; }
+.focus-dialog .btn, .focus-dialog #saveStateName { min-height: 42px; }
+.rom-library-header, .rom-library-game { display: flex; gap: 14px; align-items: center; }
+.rom-library-header { justify-content: space-between; border-bottom: 1px solid var(--focus-line); padding-bottom: 12px; }
+#romLibraryStatus, .rom-library-empty, .rom-library-game small { color: var(--focus-muted); font-size: .9rem; }
+.rom-library-empty { margin-top: 16px; }
+.rom-library-game {
+    width: 100%;
+    padding: 14px;
+    margin-top: 10px;
+    background: #ffffff0d;
+    border-radius: 10px;
+    border: 1px solid var(--focus-line);
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
+    overflow-wrap: anywhere;
+}
+
+.rom-library-game small { display: block; }
+.rom-library-game .material-icons { color: var(--focus-accent); }
+#romLoadingOverlay { position: fixed; inset: 0; z-index: 2200; display: grid; place-items: center; }
+#romLoadingMessage { margin: 16px 0 4px; font-weight: bold; }
+#romLoadingDetail, .rom-loading-meta, #romLoadingLog { font-size: .9rem; color: var(--focus-muted); overflow-wrap: anywhere; }
+.rom-loading-meta { display: flex; justify-content: space-between; margin-top: 6px; }
+.rom-loading-card .progress { height: 6px; margin-top: 20px; background: #ffffff22; }
+.rom-loading-card .progress-bar { background-color: var(--focus-accent); }
+#romLoadingOverlay[data-state="error"] :is(.progress, .rom-loading-meta) { display: none; }
+.rom-loading-card details { margin-top: 16px; border-top: 1px solid var(--focus-line); padding-top: 14px; }
+.rom-loading-card summary { font-size: .93rem; cursor: pointer; }
+#romLoadingLog { max-height: 24dvh; overflow: auto; padding: 0; margin: 12px 0 0; list-style: none; font: 13px/1.5 monospace; }
+.rom-loading-card button { margin-top: 18px; }
+
+.modal-content { border-radius: 16px; }
+.modal-header, .modal-footer { flex-wrap: wrap; gap: 6px; }
+.modal-body { overflow-x: auto; }
+[data-darkmode="true"] .modal .modal-content { background: var(--focus-panel); border: 1px solid var(--focus-line); }
+[data-darkmode="true"] .modal :is(.modal-header, .modal-footer, .nav-tabs, td, th) { border-color: var(--focus-line); }
+[data-darkmode="true"] .modal .close { color: white; }
+[data-darkmode="true"] .modal .btn-primary { color: #221b3c; background: var(--focus-accent); border-color: transparent; }
+[data-darkmode="true"] .modal .nav-link.active { color: var(--focus-ink); background: #453c64; border-color: transparent; }
+
+/* Mobile gameplay uses the existing touch controller and movable canvas. */
+#mobileCanvas #canvas { display: block; max-width: 100%; height: auto; margin: auto; }
+#mobileButtons {
+    position: fixed;
+    z-index: 1030;
+    inset: 0;
+    padding: 64px 20px 24px;
+    text-align: center;
+    align-content: safe center;
+    overflow: auto;
+    color: var(--focus-ink);
+    background: #100c20be;
+    backdrop-filter: blur(4px);
+}
+
+.mobile-menu-title h2 {
+    margin: 8px auto 24px;
+    font: italic 900 48px/1 'Barlow Condensed', sans-serif;
+    text-transform: uppercase;
+    overflow-wrap: anywhere;
+}
+.mobile-menu-title .focus-kicker { justify-content: center; }
+body:not(.focus-paused) .mobile-menu-title .focus-kicker { display: none; }
+.mobile-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    max-width: 450px;
+    margin: auto auto 16px;
+}
+.mobile-actions #focusMobilePause { grid-column: 1 / -1; }
+#mobileButtons button {
+    margin: 0 !important;
+    min-height: 46px;
+    font-weight: bold;
+    border-radius: 10px;
+}
+#mobileButtons .mobile-actions button:not(#focusMobilePause) {
+    border-color: var(--focus-line);
+    color: white;
+    background: var(--focus-glass);
+}
+#mobileButtons .material-icons { vertical-align: middle; }
+.focus-paused #hideMobileMenu { display: none; }
+#menuDiv { z-index: 2; padding: 8px 0; border-radius: 0 0 10px 10px; }
+[data-darkmode="true"] #mobileDiv :is(.start-z-button, .b-a-button) { background: var(--focus-panel); }
+[data-darkmode="true"] #mobileDiv .buttonhold { background: #544482; }
+
+@media (max-width: 1080px) {
+    .focus-playing .focus-transport .focus-label { display: none; }
+    .focus-playing .focus-transport .focus-button { min-width: 44px; padding: 0; }
+}
+
+@media (max-width: 700px) {
+    :root { --focus-bar: 58px; }
+    #applicationShell {
+        background-position: center, center, 58% center;
+        background-image: linear-gradient(#100c22c9, transparent 22%, #100b2166 45%, transparent 67%, #0e0b1899),
+            linear-gradient(90deg, #0e091fc9, transparent), url('focus/coast.webp');
+    }
+    .focus-playing #applicationShell { background-image: none; }
+    .focus-header { gap: 10px; }
+    .focus-brand { font-size: 23px; gap: 7px; }
+    .focus-button { padding: 0 11px; gap: 6px; font-size: .88rem; }
+    #focusLibrary { flex: 0 1 auto; }
+    #dropArea, #focusPaused { padding-inline: 3vw; }
+    #focusPaused { margin-inline: 0; }
+    #dropArea h1 { font-size: min(13.3vw, 90px); margin-bottom: 24px; }
+    .focus-actions { gap: 8px; }
+    .focus-actions .focus-button { font-size: .93rem; padding: 0 14px; min-height: 46px; }
+    .focus-kicker { gap: 9px; letter-spacing: .07em; }
+    .focus-hint { font-size: .85rem; }
+    .focus-transport { padding-inline: 6px; overflow-x: auto; }
+    .focus-transport .focus-button { min-width: 44px; padding: 0 8px; }
+    .focus-volume { padding: 0 5px 0 0; gap: 6px; }
+    .focus-volume input { width: 70px; }
+    .focus-playing .focus-transport { flex-wrap: wrap; height: auto; justify-content: center; }
+    .focus-playing .focus-volume { margin-left: 0; }
+    .focus-display { border: none; padding: 0; }
+    #canvasDiv { inset: 72px 0 136px; }
+    .modal-footer .btn { font-size: .85rem; margin: 0; padding-inline: 8px; }
+}
+
+@media (max-width: 410px) {
+    .focus-transport .focus-label { display: none; }
+    .focus-header .focus-button { padding-inline: 8px; }
+    .focus-header .material-icons { font-size: 18px; }
+    .focus-actions .focus-button { padding: 0 10px; }
+}
+
+@media (max-height: 500px) {
+    #topPanel { padding-block: 6px; }
+    #dropArea, #focusPaused { padding-block: 10px; }
+    #dropArea h1, #focusPaused h2 { font-size: 44px; margin-block: 6px 12px; }
+    .focus-hint { margin-top: 8px; }
+    .focus-actions .focus-button { min-height: 44px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    #romLoadingProgress { animation: none; transition: none; }
+}

@@ -1,0 +1,277 @@
+/* The dock is a body sibling of both the desktop shell and touch controls. */
+#netplayDock[hidden], #netplayPanel [hidden], #romLoadingOverlay button[hidden] {
+    display: none !important;
+}
+
+#netplayDock {
+    position: fixed;
+    inset: 0;
+    z-index: 2100;
+    display: flex;
+    justify-content: flex-end;
+    background: rgba(6, 4, 14, .46);
+    overscroll-behavior: contain;
+    text-align: left;
+    color-scheme: dark;
+    --room-line: var(--focus-line, #44384f);
+    --room-hint: var(--focus-muted, #c5bcd2);
+    --room-text: var(--focus-ink, #fff);
+    --room-glass: rgba(239, 222, 255, .07);
+}
+
+body:has(#netplayDock:not([hidden])) { overflow: hidden; }
+
+#netplayDock #netplayPanel {
+    width: min(100%, 480px);
+    height: 100%;
+    margin: 0;
+    border: 0;
+    border-left: 1px solid var(--room-line);
+    border-radius: 0;
+    background: var(--focus-panel, #1c1627);
+    color: var(--room-text);
+    box-shadow: -14px 0 64px rgba(6, 3, 14, .38);
+    font-size: .9375rem;
+    line-height: 1.45;
+}
+
+#netplayPanel .card-body {
+    --gutter: clamp(16px, 5vw, 26px);
+    display: block;
+    min-height: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+    scrollbar-color: #645774 transparent;
+    scroll-padding-top: 105px;
+    padding: 0 max(var(--gutter), env(safe-area-inset-right))
+        calc(20px + env(safe-area-inset-bottom)) max(var(--gutter), env(safe-area-inset-left));
+}
+
+#netplayPanel .netplay-browser-header {
+    position: sticky;
+    top: 0;
+    z-index: 6;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+    gap: 8px;
+    padding: calc(22px + env(safe-area-inset-top)) 0 16px;
+    margin-bottom: 18px;
+    border-bottom: 1px solid var(--room-line);
+    background: var(--focus-panel, #1c1627);
+}
+
+#netplayPanel .netplay-room-heading { display: contents; }
+#netplayPanel .netplay-room-identity { align-self: center; }
+#netplayPanelTitle { font-size: 1.4rem; font-weight: 650; letter-spacing: -.025em; }
+#netplayPanel .netplay-browser-actions { grid-area: 1 / 2; gap: 8px; }
+#netplayPanel .netplay-room-summary {
+    display: flex;
+    grid-column: 1 / -1;
+    font-size: .8rem;
+    color: var(--room-hint);
+}
+#netplayPanel .netplay-room-status { flex: 1 0 100%; }
+#netplayPanel .netplay-room-status strong { color: var(--room-text); }
+#netplayPanel .netplay-summary-pill { border-color: var(--room-line); }
+#netplayPanel .netplay-current-game, #netplayPanel .text-muted, #netplayIntro {
+    color: var(--room-hint) !important;
+}
+
+#netplayPanel .netplay-browser-layout { display: block; overflow: visible; }
+#netplayPanel .netplay-room-browser { gap: 12px; }
+#netplayPanel .netplay-mode-row { position: static; width: auto; margin: 0; }
+#netplayIntro { margin: 0; font-size: .875rem; }
+#netplayIntro:empty, #netplayPanel #netplayServerlessControls:not(:has(:not(:empty))) { display: none !important; }
+#netplayPanel #netplayDedicatedControls { flex: none; gap: 10px; }
+#netplayPanel .netplay-server-row { margin: 0; }
+#netplayFindMatch { width: 100%; }
+#netplayRoomListStatus, #netplayDirectStatus, #netplayDirectDiagnostics,
+#netplayLobbyHint { font-size: .83rem; overflow-wrap: anywhere; }
+
+#netplayPanel .btn, #mobileNetplayButton {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 40px;
+    padding: 7px 15px;
+    border: 1px solid var(--room-line, var(--focus-line));
+    border-radius: 999px;
+    background: var(--room-glass, #271e38);
+    color: var(--room-text, var(--focus-ink));
+    font-size: .875rem;
+    font-weight: 600;
+    line-height: 1.25;
+    white-space: normal;
+    box-shadow: none;
+}
+
+#netplayPanel :is(.btn-primary, .btn-success) {
+    color: #221b3c;
+    border-color: transparent;
+    background: var(--focus-accent);
+}
+#netplayPanel #netplayDisconnect {
+    min-width: 40px;
+    padding: 6px 9px;
+    color: #ffc2cf;
+    background: rgba(205, 58, 102, .15);
+    border-color: rgba(255, 148, 171, .42);
+}
+#netplayDisconnect .netplay-leave-label { display: none; }
+#netplayPanel #netplayDisconnect.netplay-leave-armed { background: #9d2852; color: #fff; }
+#netplayPanel #netplayDisconnect.netplay-leave-armed .netplay-leave-label { display: inline; }
+#netplayPanel .btn .material-icons { font-size: 1.25rem; }
+#netplayPanel .btn:enabled:hover, #mobileNetplayButton:hover { filter: brightness(1.2); }
+#netplayPanel .btn:disabled { cursor: not-allowed; opacity: .56; }
+#netplayPanel :is(button, select, input, summary):focus-visible,
+#netplayPanel .netplay-policy-toggle input:focus-visible + .netplay-toggle-track,
+#mobileNetplayButton:focus-visible {
+    outline: 3px solid #d7bdff;
+    outline-offset: 2px;
+}
+#netplayPanel .form-control, #netplayPanel .netplay-player-slot-select {
+    min-width: 0;
+    height: 42px;
+    padding: 6px 10px;
+    border: 1px solid #6b607a;
+    border-radius: 10px;
+    background: #21192f;
+    color: var(--room-text);
+    font-size: .9375rem;
+    box-shadow: none;
+}
+#netplayPanel .form-control:focus { border-color: #c6a8ff; }
+#netplayPanel .form-control::placeholder { color: #b8adc8; }
+#netplayDock #netplayPanel .form-control:disabled {
+    color: var(--room-hint) !important;
+    background-color: var(--room-glass) !important;
+    border-color: var(--room-line) !important;
+    opacity: 1;
+}
+#netplayPanel .invalid-feedback, #netplayPanel .netplay-quality-poor { color: #ffaabd; }
+#netplayPanel .netplay-quality-good { color: #8feac6; }
+#netplayPanel .netplay-quality-fair { color: #ffdc90; }
+
+/* Stack the room and game names instead of forcing a four-column scroll. */
+#netplayPanel .table-responsive {
+    flex: none;
+    max-height: min(36vh, 320px);
+    overflow: auto;
+    border: 1px solid var(--room-line);
+    border-radius: 14px;
+    background: var(--room-glass);
+}
+#netplayPanel .table, #netplayRoomList { display: block; color: var(--room-text); }
+#netplayPanel .table thead { position: absolute; clip-path: inset(50%); height: 1px; overflow: hidden; }
+#netplayRoomList tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 1px 10px;
+    padding: 12px;
+}
+#netplayRoomList tr + tr { border-top: 1px solid var(--room-line); }
+#netplayRoomList td {
+    grid-column: 1;
+    border: 0;
+    padding: 0;
+    color: var(--room-hint);
+    font-size: .82rem;
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+}
+#netplayRoomList td:first-child:not([colspan]) { color: var(--room-text); font-size: .94rem; font-weight: 600; }
+#netplayRoomList td:nth-child(4) { grid-area: 1 / 2 / 4; max-width: 112px; }
+#netplayRoomList td[colspan] { grid-column: 1 / -1; padding: 6px; }
+#netplayPanel .netplay-join-id { display: block; width: auto; margin: 0; }
+#netplayPanel summary {
+    min-height: 40px;
+    padding: 9px 0;
+    color: #d7c3ff;
+    cursor: pointer;
+    font-size: .9rem;
+    font-weight: 600;
+}
+#netplayPanel .input-group { gap: 8px; }
+#netplayPanel .input-group .btn { border-radius: 20px; }
+
+#netplayPanel .netplay-room-setup, #netplayPanel .focus-network {
+    gap: 14px;
+    overflow: visible;
+    margin: 16px 0 0;
+    padding: 18px 0 0;
+    border: 0;
+    border-top: 1px solid var(--room-line);
+}
+#netplayPanel .netplay-room-setup h6 { margin: 0; font-size: 1rem; font-weight: 650; }
+#netplayPanel .netplay-settings-grid { grid-template-columns: minmax(0, 1fr) 84px; align-items: start; }
+#netplayPanel label { margin: 0; font-size: .86rem; font-weight: 500; }
+#netplayPanel .netplay-settings-grid .form-control { margin-top: 5px; }
+#netplayPanel .netplay-player-count-setting, #netplayPanel #netplayMaxPlayers { width: 100%; }
+#netplayPanel .netplay-room-policies { gap: 0; padding: 0; }
+#netplayPanel .netplay-policy-toggle { min-height: 39px; gap: 12px; }
+#netplayPanel .netplay-toggle-track { width: 36px; height: 20px; border-color: #817493; background: #534963; }
+#netplayPanel .netplay-toggle-track::after { width: 16px; height: 16px; }
+#netplayPanel .netplay-policy-toggle input:checked + .netplay-toggle-track { background: var(--focus-accent); border-color: #d4bdff; }
+#netplayPanel .netplay-policy-toggle input:checked + .netplay-toggle-track::after { transform: translateX(16px); background: #221b3c; }
+#netplayPanel .netplay-create-action, #netplayPanel .netplay-invite-copy { min-height: 44px; }
+#netplayPanel .focus-network { padding-top: 9px; }
+#netplayPanel .toolbar-delay { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin: 8px 0; }
+#netplayInputDelay { width: 84px; }
+#netplayServerSettings { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 8px; }
+#netplayServerSettings label { grid-column: 1 / -1; }
+
+#netplayPanel .netplay-player-list { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+#netplayPanel .netplay-player-row { gap: 8px; padding: 12px; border-color: var(--room-line); background: var(--room-glass); }
+#netplayPanel .netplay-player-row:has(.netplay-inline-name-editor), #netplayPanel .netplay-join-request { grid-column: 1 / -1; }
+#netplayPanel .netplay-player-slot:not(select) { color: #dfcbff; background: #493263; }
+#netplayPanel .netplay-player-connection, #netplayPanel .netplay-player-info { overflow-wrap: anywhere; }
+#netplayPanel .netplay-name-edit-button { width: 34px; height: 34px; border-radius: 50%; background: var(--room-glass); color: var(--room-text); }
+#netplayPanel .netplay-inline-name-editor { width: 100%; flex-wrap: wrap; gap: 8px; }
+#netplayPanel .netplay-inline-name-editor input { flex: 1 1 120px; }
+#netplayPanel .netplay-join-actions { flex-wrap: wrap; }
+#netplayPanel #netplayInviteStatus:not(:empty) {
+    position: static;
+    width: auto;
+    height: auto;
+    clip: auto;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    margin: 0 0 10px;
+    color: var(--room-hint);
+    font-size: .84rem;
+}
+
+#mobileNetplayButton {
+    top: calc(10px + env(safe-area-inset-top));
+    right: calc(10px + env(safe-area-inset-right));
+    max-width: calc(100% - 32px);
+    background: rgba(31, 23, 46, .94);
+    color: #fff;
+}
+:is(#focusNetplay, #mobileNetplayButton).has-requests { box-shadow: 0 0 0 2px #cfafff; }
+:is(#focusNetplay, #mobileNetplayButton).has-error { box-shadow: 0 0 0 2px #ff94af; }
+#focusNetplay .focus-label { max-width: 18ch; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 600px) {
+    #focusNetplay .focus-label { max-width: 8ch; }
+}
+
+@media (max-width: 480px), (pointer: coarse) {
+    #netplayPanel .form-control { font-size: 16px; min-height: 44px; }
+    #netplayPanel :is(.btn, summary, .netplay-policy-toggle), #mobileNetplayButton { min-height: 44px; }
+}
+@media (max-width: 380px) {
+    #netplayPanel .netplay-browser-header:has(.netplay-leave-armed) .netplay-browser-actions { grid-area: 2 / 1 / 3 / -1; }
+    #netplayPanel .netplay-player-list { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-height: 560px) {
+    #netplayPanel .netplay-browser-header { position: static; padding-top: calc(12px + env(safe-area-inset-top)); }
+    #netplayPanel .card-body { scroll-padding-top: 12px; }
+    #netplayPanel .table-responsive { max-height: 180px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+    #netplayDock:not([hidden]) #netplayPanel { animation: netplay-enter .18s ease-out; }
+    @keyframes netplay-enter { from { opacity: .3; transform: translateX(30px); } }
+}

@@ -99,8 +99,7 @@ class InputController {
         document.addEventListener('mousedown', this.mouseDown.bind(this));
         document.addEventListener('contextmenu', (event) => {
             if (document.pointerLockElement ||
-                (event.target && event.target.closest &&
-                    event.target.closest('#canvasDiv')))
+                event.target.closest?.('#canvasDiv'))
                 event.preventDefault();
         });
 
@@ -515,7 +514,7 @@ class InputController {
 
     keyDown(event) {
         let input_controller = this;
-        const target = event && event.target;
+        const target = event.target;
         if (target && (target.isContentEditable ||
             ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)))
             return;
@@ -591,7 +590,7 @@ class InputController {
 
     keyUp(event) {
         let input_controller = this;
-        const target = event && event.target;
+        const target = event.target;
         if (target && (target.isContentEditable ||
             ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)))
             return;
@@ -688,10 +687,10 @@ window["myApp"].setupInputController();
 
 window["Module"]["locateFile"] = function(path, prefix) {
     if (path == 'n64wasm.wasm')
-        return prefix + path + '?v=6';
+        return prefix + path + '?v=15';
     return prefix + path;
 };
 
 var script = document.createElement('script');
-script.src = 'n64wasm.js?v=6'
+script.src = 'n64wasm.js?v=15'
 document.getElementsByTagName('head')[0].appendChild(script);

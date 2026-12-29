@@ -10,7 +10,7 @@ class MyClass {
         this.romDbPromise = null;
         this.romStorageRequested = false;
         this.romLoadInProgress = false;
-        this.romLibraryVisible = false;
+        this.soloPaused = false;
         this.mobileMode = false;
         this.iosMode = false;
         this.iosVersion = 0;
@@ -42,6 +42,15 @@ class MyClass {
                     this.loadCachedRom(game.dataset.cachedRomHash);
             });
         const saveStateName = document.getElementById('saveStateName');
+        const stateFile = document.getElementById('saveStateFile');
+        document.getElementById('saveStateUpload').addEventListener(
+            'click', () => stateFile.click());
+        stateFile.addEventListener('change', () => {
+            const file = stateFile.files[0];
+            stateFile.value = '';
+            if (file)
+                this.uploadManagedSaveState(file);
+        });
         for (const eventName of ['keydown', 'keyup', 'keypress'])
             saveStateName.addEventListener(
                 eventName, (event) => event.stopPropagation());
@@ -151,6 +160,7 @@ class MyClass {
 
         this.setupDragDropRom();
         this.detectMobile();
+        this.setupSoloPlayback();
         this.setupLogin();
         this.createDB();
         this.refreshRomLibrary();
@@ -219,8 +229,10 @@ class MyClass {
 
         //backup sram event
         if (text.includes('writing game.savememory')){
+            const game = myClass.activeRomName || myClass.rom_name;
+            const bytes = FS.readFile('/game.savememory');
             setTimeout(() => {
-                myClass.SaveSram();
+                myClass.SaveSram(game, bytes);
             }, 100);
         }
     }
@@ -249,6 +261,76 @@ class MyClass {
             this.mobileMode = false;
     }
 
+    setupSoloPlayback() {
+        this.pauseButtons = document.querySelectorAll(
+            '#focusPause, #focusMobilePause');
+        const toggle = () => this.syncSoloPlayback(!this.soloPaused);
+        for (const button of this.pauseButtons)
+            button.addEventListener('click', toggle);
+        document.getElementById('focusResume').addEventListener(
+            'click', () => this.syncSoloPlayback(false));
+        window.addEventListener('keydown', (event) => {
+            if (event.key !== 'Escape' || event.repeat || event.defaultPrevented ||
+                event.isComposing || event.ctrlKey || event.metaKey ||
+                event.altKey || event.shiftKey)
+                return;
+            if (document.querySelector('dialog[open]')) {
+                // Preserve native Escape dismissal before SDL can cancel it.
+                event.stopImmediatePropagation();
+                return;
+            }
+            if (this.rivetsData.beforeEmulatorStarted || this.romLoadInProgress ||
+                this.netplay.transport || this.netplay.netplayEnabled ||
+                this.netplay.panelVisible || document.pointerLockElement ||
+                document.fullscreenElement || document.webkitFullscreenElement ||
+                event.target.isContentEditable ||
+                event.target.matches?.('input, textarea, select') ||
+                document.querySelector(
+                    'body.modal-open, .modal.show, .dropdown-menu.show, #romLoadingOverlay:not([hidden])'))
+                return;
+            const controller = this.rivetsData.inputController;
+            if (this.rivetsData.remapWait || controller.Remap_Check ||
+                Object.values(controller.KeyMappings).includes('Escape'))
+                return;
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            toggle();
+        }, true);
+        this.syncSoloPlayback();
+    }
+
+    // The room scheduler owns playback from transport setup through disconnect.
+    syncSoloPlayback(paused = this.soloPaused) {
+        const online = !!(this.netplay.transport || this.netplay.netplayEnabled);
+        const available = !this.rivetsData.beforeEmulatorStarted && !online;
+        paused = available && paused;
+        if (this.soloPaused !== paused) {
+            this.soloPaused = paused;
+            this.applyAudioGain();
+            if (paused) {
+                // Don't replay queued audio after a state load or ROM switch.
+                this.audioReadPosition = Module._neilGetAudioWritePosition();
+                this.setRemainingAudio(0);
+            }
+            if (this.mobileMode) {
+                if (paused)
+                    this.rivetsData.inputController.menuTouch();
+                else
+                    this.hideMobileMenu();
+            }
+        }
+        document.body.classList.toggle('focus-paused', paused);
+        document.getElementById('focusPaused').hidden = !paused;
+        const label = paused ? 'Resume' : 'Pause';
+        for (const button of this.pauseButtons) {
+            button.disabled = !available;
+            button.title = online ? 'Pause is unavailable during netplay' : label;
+            button.querySelector('.material-icons').textContent =
+                paused ? 'play_arrow' : 'pause';
+            button.querySelector('.focus-label').textContent = label;
+        }
+    }
+
     toggleDoubleSpeed(){
         if (this.rivetsData.doubleSpeed)
         {
@@ -265,6 +347,12 @@ class MyClass {
     beginRomLoad(message) {
         if (this.romLoadInProgress)
             return false;
+        // A failed file read or download leaves the previous game running.
+        if (!this.rivetsData.beforeEmulatorStarted) {
+            const { rom_name, rom_display_name, romSource, romSourceUrl, romShareable } = this;
+            this.previousRom = { rom_name, rom_display_name, romSource, romSourceUrl, romShareable };
+        }
+        this.hideRomLibrary();
         this.requestPersistentRomStorage();
         this.romLoadInProgress = true;
         this.rivetsData.lblError = '';
@@ -377,6 +465,7 @@ class MyClass {
     }
 
     finishRomLoadControls() {
+        this.previousRom = null;
         this.romLoadInProgress = false;
         for (const id of [
             'btnPlayGame', 'btnUploadRom', 'btnLoadRomAndSaveState'
@@ -435,6 +524,8 @@ class MyClass {
     }
 
     failRomLoad(message) {
+        if (this.previousRom)
+            Object.assign(this, this.previousRom);
         this.pendingManagedState = null;
         this.finishRomLoadControls();
         if (this.netplay)
@@ -561,8 +652,7 @@ class MyClass {
                 sampleRate: 44100, //this number has to match what's in gui.cpp
             });
             this.gainNode = this.audioContext.createGain();
-            this.gainNode.gain.value =
-                this.normalizedVolume(this.rivetsData.volume) / 100;
+            this.applyAudioGain();
             this.gainNode.connect(this.audioContext.destination);
     
             //point at where the emulator is storing the audio buffer
@@ -610,6 +700,13 @@ class MyClass {
     //this method keeps getting called when it needs more audio
     //data to play so we just keep streaming it from the emulator
     AudioProcessRecurring(audioProcessingEvent){
+
+        // Audio-synced play advances the core here instead of in preMainLoop.
+        if (this.soloPaused) {
+            audioProcessingEvent.outputBuffer.getChannelData(0).fill(0);
+            audioProcessingEvent.outputBuffer.getChannelData(1).fill(0);
+            return;
+        }
 
         //I think this method is thread safe but just in case
         if (this.audioThreadLock || this.rivetsData.beforeEmulatorStarted)
@@ -845,40 +942,22 @@ class MyClass {
     }
 
     showRomLibrary() {
-        if (this.rivetsData.beforeEmulatorStarted)
-            return;
-        this.romLibraryVisible = true;
-        const heading = document.getElementById('romLibraryHeading');
-        const introduction = document.getElementById(
-            'romLibraryIntroduction');
-        const backRow = document.getElementById('romLibraryBackRow');
-        if (heading)
-            heading.textContent = 'Choose another game';
-        if (introduction)
-            introduction.textContent = this.netplay && this.netplay.transport &&
-                this.netplay.role !== 'host' ?
-                'You can browse this device’s ROMs, but only the room host can change the game.' :
-                'Choose a saved ROM or load another file from the toolbar.';
-        if (backRow)
-            backRow.hidden = false;
-        $('#canvasDiv').hide();
-        $('#emptyCanvasState').show();
+        document.getElementById('romLibrary').showModal();
         this.refreshRomLibrary();
     }
 
     hideRomLibrary() {
-        if (this.rivetsData.beforeEmulatorStarted)
-            return;
-        this.showEmulatorCanvas();
+        document.getElementById('romLibrary').close();
     }
 
     showEmulatorCanvas() {
-        this.romLibraryVisible = false;
-        const backRow = document.getElementById('romLibraryBackRow');
-        if (backRow)
-            backRow.hidden = true;
-        $('#emptyCanvasState').hide();
+        this.activeRomName = this.rom_name;
+        const title = this.netplay.displayGameName().replace(/_+/g, ' ');
+        for (const element of document.querySelectorAll('[data-focus-title]'))
+            element.textContent = title;
         $('#canvasDiv').show();
+        document.body.classList.add('focus-playing');
+        this.syncSoloPlayback(false);
     }
 
     uploadEepBrowse() {
@@ -1060,11 +1139,11 @@ class MyClass {
     }
 
     dragDropHighlight(e){
-        $('#dropArea').css({"background-color": "lightblue"});
+        e.currentTarget.classList.add('is-dragging');
     }
 
     dragDropUnHighlight(e){
-        $('#dropArea').css({"background-color": "inherit"});
+        e.currentTarget.classList.remove('is-dragging');
     }
 
     handleDrop(e){
@@ -1141,12 +1220,12 @@ class MyClass {
 
     loadRomFromUrl(path, displayName, source, loadingAlreadyStarted) {
         const title = displayName || this.extractRomName(path);
-        if (!loadingAlreadyStarted && !this.beginRomLoad(
-            'Loading ' + title + '…'))
-            return false;
-        if (loadingAlreadyStarted && !this.romLoadInProgress &&
-            !this.beginRomLoad('Loading ' + title + '…'))
-            return false;
+        if (this.romLoadInProgress) {
+            if (!loadingAlreadyStarted)
+                return false;
+        } else {
+            this.beginRomLoad('Loading ' + title + '…');
+        }
         this.rom_name = this.extractRomName(path);
         this.rom_display_name = title;
         this.romSource = source || 'catalog';
@@ -1171,9 +1250,8 @@ class MyClass {
 
     load_url(path) {
         console.log('loading ' + path);
-        if (!this.romLoadInProgress &&
-            !this.beginRomLoad('Downloading game…'))
-            return;
+        if (!this.romLoadInProgress)
+            this.beginRomLoad('Downloading game…');
 
         var req = new XMLHttpRequest();
         req.open("GET", path);
@@ -1214,7 +1292,6 @@ class MyClass {
 
     saveStateLocal(){
         console.log('saveStateLocal');
-        this.rivetsData.noLocalSave = false;
         Module._neil_serialize();
     }
 
@@ -1225,20 +1302,23 @@ class MyClass {
 
     toggleSaveStateManager(forceOpen, mode) {
         const manager = document.getElementById('saveStateManager');
-        const open = forceOpen === undefined ? manager.hidden : !!forceOpen;
-        manager.hidden = !open;
-        if (open) {
-            const create = document.getElementById('saveStateCreate');
-            if (create)
-                create.hidden = mode === 'load' ||
-                    !!this.rivetsData.beforeEmulatorStarted;
-            const title = document.getElementById('saveStateManagerTitle');
-            if (title)
-                title.textContent = mode === 'save' ? 'Save state' : 'Load state';
-            this.refreshManagedSaveStates();
-            if (mode === 'save' && !this.rivetsData.beforeEmulatorStarted)
-                setTimeout(() => document.getElementById('saveStateName').focus(), 0);
+        const open = forceOpen === undefined ? !manager.open : !!forceOpen;
+        if (!open) {
+            manager.close();
+            return;
         }
+        const create = document.getElementById('saveStateCreate');
+        if (create)
+            create.hidden = mode === 'load' ||
+                !!this.rivetsData.beforeEmulatorStarted;
+        const title = document.getElementById('saveStateManagerTitle');
+        if (title)
+            title.textContent = mode === 'save' ? 'Save state' : 'Load state';
+        if (!manager.open)
+            manager.showModal();
+        this.refreshManagedSaveStates();
+        if (mode === 'save' && !this.rivetsData.beforeEmulatorStarted)
+            document.getElementById('saveStateName').focus();
     }
 
     openSaveStateManager(mode) {
@@ -1256,8 +1336,53 @@ class MyClass {
         Module._neil_serialize();
     }
 
+    stateUploadBlocked() {
+        if (this.rivetsData.beforeEmulatorStarted || this.romLoadInProgress)
+            return 'Start the matching game to upload a save state.';
+        if (this.netplay.transport && this.netplay.role !== 'host')
+            return 'Only the host can upload or load a state during netplay.';
+        return '';
+    }
+
+    async uploadManagedSaveState(file) {
+        const upload = document.getElementById('saveStateUpload');
+        const status = document.getElementById('saveStateStatus');
+        if (upload.disabled)
+            return;
+        upload.disabled = true;
+        status.removeAttribute('data-error');
+        status.textContent = 'Checking save state…';
+        try {
+            const romKey = this.saveStateRomKey();
+            const blocked = this.stateUploadBlocked();
+            if (blocked)
+                throw new Error(blocked);
+            const state = await SaveStateFile.read(file, Module._netplay_get_state_size());
+            if (this.stateUploadBlocked() || this.saveStateRomKey() !== romKey)
+                throw new Error('The game changed. Choose the file again.');
+
+            // Compare against the core's normalized ROM ID without loading the file.
+            if (!Module._netplay_serialize_state())
+                throw new Error('The emulator is busy. Try again in a moment.');
+            const id = Module._netplay_get_state_buffer() + 12;
+            if (new TextDecoder().decode(Module.HEAPU8.subarray(id, id + 32)) !== state.romId)
+                throw new Error('This state belongs to a different game or ROM version.');
+
+            const supplied = document.getElementById('saveStateName').value.trim();
+            const name = supplied || file.name.replace(/\.(n64wasm|gz)$/i, '')
+                .replace(/^.*? - /, '');
+            await this.storeManagedSaveState(state.bytes, name);
+            document.getElementById('saveStateName').value = '';
+            status.textContent = 'State added to this device. Select Load to play it.';
+        } catch (error) {
+            status.setAttribute('data-error', '');
+            status.textContent = error.message || 'Could not import the save state.';
+        } finally {
+            upload.disabled = !!this.stateUploadBlocked();
+        }
+    }
+
     async storeManagedSaveState(bytes, name) {
-        const db = await this.openRomDatabase();
         const romKey = this.saveStateRomKey();
         const key = 'savestate:' + romKey + ':' + Date.now() + ':' +
             Math.random().toString(36).slice(2, 8);
@@ -1274,6 +1399,7 @@ class MyClass {
             bytes: bytes instanceof Uint8Array ? bytes.slice() :
                 new Uint8Array(bytes)
         };
+        const db = await this.openRomDatabase();
         await new Promise((resolve, reject) => {
             const transaction = db.transaction('N64WASMSTATES', 'readwrite');
             transaction.objectStore('N64WASMSTATES').put(record, key);
@@ -1312,6 +1438,11 @@ class MyClass {
 
     async refreshManagedSaveStates() {
         const container = document.getElementById('saveStateList');
+        const status = document.getElementById('saveStateStatus');
+        const blocked = this.stateUploadBlocked();
+        document.getElementById('saveStateUpload').disabled = !!blocked;
+        status.removeAttribute('data-error');
+        status.textContent = blocked || 'Choose a trusted .n64wasm or .gz file. Existing states are kept.';
         while (container.firstChild)
             container.removeChild(container.firstChild);
         try {
@@ -1353,6 +1484,14 @@ class MyClass {
                             error.message : 'Could not load that state');
                     });
                 });
+                const download = document.createElement('button');
+                download.type = 'button';
+                download.className = 'btn btn-sm btn-outline-light';
+                download.textContent = 'Download';
+                download.addEventListener('click', () => {
+                    const file = new Blob([state.bytes], { type: 'application/octet-stream' });
+                    saveAs(file, SaveStateFile.filename(state.romName, state.name));
+                });
                 const remove = document.createElement('button');
                 remove.className = 'btn btn-sm btn-outline-danger';
                 remove.textContent = 'Delete';
@@ -1364,7 +1503,10 @@ class MyClass {
                         toastr.error('Could not delete that state');
                     });
                 });
-                row.append(info, load, remove);
+                const actions = document.createElement('div');
+                actions.className = 'save-state-actions';
+                actions.append(load, download, remove);
+                row.append(info, actions);
                 container.appendChild(row);
             }
         } catch (error) {
@@ -1475,7 +1617,7 @@ class MyClass {
             if (!Module._neil_unserialize())
                 throw new Error('The emulator rejected the save state.');
             this.toggleSaveStateManager(false);
-            toastr.info((pending.name || 'Save state') + ' loaded');
+            toastr.info((pending.name || 'Save state') + ' loaded', undefined, { escapeHtml: true });
         } catch (error) {
             console.error('Could not apply startup save state', error);
             toastr.error('The game started, but the save state could not be loaded.');
@@ -1498,14 +1640,27 @@ class MyClass {
         myClass.loadFromDatabase();
     }
 
+    getIndexedDB() {
+        const factory = window.indexedDB;
+        if (!factory)
+            throw new Error('IndexedDB is unavailable');
+        return factory;
+    }
+
     openRomDatabase() {
-        if (!window.indexedDB)
-            return Promise.reject(new Error('IndexedDB is unavailable'));
-        if (this.romDbPromise)
-            return this.romDbPromise;
+        // Accessing the factory or opening the database can throw before
+        // IndexedDB returns a request. Don't cache a failed attempt.
+        let request;
+        try {
+            const factory = this.getIndexedDB();
+            if (this.romDbPromise)
+                return this.romDbPromise;
+            request = factory.open('N64WASMDB', 3);
+        } catch (error) {
+            return Promise.reject(error);
+        }
 
         this.romDbPromise = new Promise((resolve, reject) => {
-            const request = indexedDB.open('N64WASMDB', 3);
             request.onupgradeneeded = (event) => {
                 const db = event.target.result;
                 if (!db.objectStoreNames.contains('N64WASMSTATES'))
@@ -1862,16 +2017,21 @@ class MyClass {
         });
     }
 
-    findInDatabase() {
-
-        if (!window["indexedDB"]==undefined){
-            console.log('indexedDB not available');
+    openSaveDatabase(onSuccess, onError) {
+        let request;
+        try {
+            request = this.getIndexedDB().open('N64WASMDB');
+        } catch (error) {
+            onError(error);
             return;
         }
-        
-        var request = indexedDB.open('N64WASMDB');
-        request.onsuccess = function (ev) {
-            var db = ev.target.result;
+        request.onsuccess = () => onSuccess(request.result);
+        request.onerror = () => onError(request.error);
+    }
+
+    findInDatabase() {
+        this.rivetsData.noLocalSave = true;
+        this.openSaveDatabase((db) => {
             var romStore = db.transaction("N64WASMSTATES", "readwrite").objectStore("N64WASMSTATES");
             try {
                 romStore.openCursor().onsuccess = function (ev) {
@@ -1890,51 +2050,38 @@ class MyClass {
                 console.log('error reading keys');
                 console.log(error);
             }
-        }
+        }, (error) => console.warn('Browser save database unavailable', error));
     }
 
     async LoadSram() {
-
-        return new Promise(function (resolve, reject) {
-            var request = indexedDB.open('N64WASMDB');
-            try
-            {
-                request.onsuccess = function (ev) {
-                    var db = ev.target.result;
-                    var romStore = db.transaction("N64WASMSTATES", "readwrite").objectStore("N64WASMSTATES");
-                    var rom = romStore.get(myClass.rom_name + '.sram');
-                    rom.onsuccess = function (event) {
-                        if (rom.result)
-                        {
-                            let byteArray = rom.result; //Uint8Array
-                            FS.writeFile('/game.savememory', byteArray);
-                        }
-                        resolve();
-                    };
-                    rom.onerror = function (event) {
-                        reject();
+        const game = this.rom_name;
+        return new Promise((resolve, reject) => {
+            this.openSaveDatabase((db) => {
+                const romStore = db.transaction('N64WASMSTATES', 'readwrite')
+                    .objectStore('N64WASMSTATES');
+                const rom = romStore.get(game + '.sram');
+                rom.onsuccess = () => {
+                    if (rom.result) {
+                        FS.writeFile('/game.savememory', rom.result);
+                    } else if (FS.analyzePath('/game.savememory').exists) {
+                        // MEMFS survives a ROM switch, even for a fresh game.
+                        FS.unlink('/game.savememory');
                     }
-                }
-                request.onerror = function (ev) {
-                    reject();
-                }
-            }catch(error){
-                reject();
-            }
+                    resolve();
+                };
+                rom.onerror = () => reject();
+            }, reject);
         });
-
     }
 
-    SaveSram() {
+    SaveSram(game, data) {
+        game = game || this.activeRomName || this.rom_name;
+        data = data || FS.readFile('/game.savememory');
 
-        let data = FS.readFile('/game.savememory'); //this is a Uint8Array
-
-        return new Promise(function (resolve) {
-            var request = indexedDB.open('N64WASMDB');
-            request.onsuccess = function (ev) {
-                var db = ev.target.result;
+        return new Promise((resolve) => {
+            this.openSaveDatabase((db) => {
                 var romStore = db.transaction("N64WASMSTATES", "readwrite").objectStore("N64WASMSTATES");
-                var addRequest = romStore.put(data, myClass.rom_name + '.sram');
+                var addRequest = romStore.put(data, game + '.sram');
                 addRequest.onsuccess = function () {
                     console.log('sram added');
                     resolve(true);
@@ -1944,48 +2091,36 @@ class MyClass {
                     console.log(event);
                     resolve(false);
                 };
-            };
-            request.onerror = function (event) {
+            }, (error) => {
                 console.log('error opening SRAM database');
-                console.log(event);
+                console.log(error);
                 resolve(false);
-            };
+            });
         });
-
     }
 
     saveToDatabase(data) {
-
-        if (!window["indexedDB"]==undefined){
-            console.log('indexedDB not available');
-            return;
-        }
-        
-        console.log('save to database called: ', data.length);
-
-        var request = indexedDB.open('N64WASMDB');
-        request.onsuccess = function (ev) {
-            var db = ev.target.result;
-            var romStore = db.transaction("N64WASMSTATES", "readwrite").objectStore("N64WASMSTATES");
-            var addRequest = romStore.put(data, myClass.rom_name);
-            addRequest.onsuccess = function (event) {
-                console.log('data added');
+        const game = this.rom_name;
+        const failed = (error) => {
+            console.log('error adding data');
+            console.log(error);
+            toastr.error('Could not save state');
+        };
+        this.openSaveDatabase((db) => {
+            const transaction = db.transaction('N64WASMSTATES', 'readwrite');
+            transaction.objectStore('N64WASMSTATES').put(data, game);
+            transaction.oncomplete = () => {
+                if (this.rom_name === game)
+                    this.rivetsData.noLocalSave = false;
                 toastr.info('State Saved');
-                window["myApp"].showToast("State Saved");
+                this.showToast('State Saved');
             };
-            addRequest.onerror = function (event) {
-                console.log('error adding data');
-                console.log(event);
-            };
-        }
+            transaction.onabort = () => failed(transaction.error);
+        }, failed);
     }
 
-
     loadFromDatabase() {
-
-        var request = indexedDB.open('N64WASMDB');
-        request.onsuccess = function (ev) {
-            var db = ev.target.result;
+        this.openSaveDatabase((db) => {
             var romStore = db.transaction("N64WASMSTATES", "readwrite").objectStore("N64WASMSTATES");
             var rom = romStore.get(myClass.rom_name);
             rom.onsuccess = function (event) {
@@ -1997,11 +2132,7 @@ class MyClass {
             rom.onerror = function (event) {
                 toastr.error('error getting rom from store');
             }
-        }
-        request.onerror = function (ev) {
-            toastr.error('error loading from db')
-        }
-
+        }, () => toastr.error('error loading from db'));
     }
 
 
@@ -2171,11 +2302,11 @@ class MyClass {
     }
 
     zoomEmulator(change) {
-        this.zoomLevel = Math.max(.5, Math.min(2,
-            Math.round((this.zoomLevel + change) * 4) / 4));
-        const canvas = document.getElementById('canvas');
-        canvas.style.setProperty(
-            '--emulator-width', Math.round(640 * this.zoomLevel) + 'px');
+        this.zoomLevel = Math.max(.5, Math.min(1, this.zoomLevel + change));
+        document.getElementById('canvasDiv').style.setProperty(
+            '--emulator-size', (this.zoomLevel * 100) + '%');
+        document.getElementById('focusZoomIn').disabled = this.zoomLevel === 1;
+        document.getElementById('focusZoomOut').disabled = this.zoomLevel === .5;
     }
 
     zoomIn() {
@@ -2250,7 +2381,7 @@ class MyClass {
     }
 
     hideMobileMenu() {
-        if (this.mobileMode)
+        if (this.mobileMode && !this.soloPaused)
         {
             $("#mobileButtons").hide();
             $('#menuDiv').show();
@@ -2288,15 +2419,20 @@ class MyClass {
         this.rivetsData.volume = volume;
         this.rivetsData.volumeTemp = volume;
         localStorage.setItem('n64wasm-volume', String(volume));
+        this.applyAudioGain();
+        this.updateAudioOutputEnabled();
+    }
+
+    applyAudioGain() {
         if (this.gainNode) {
-            const gain = volume / 100;
+            const gain = this.soloPaused ? 0 :
+                this.normalizedVolume(this.rivetsData.volume) / 100;
             if (this.audioContext && this.gainNode.gain.setValueAtTime)
                 this.gainNode.gain.setValueAtTime(
                     gain, this.audioContext.currentTime);
             else
                 this.gainNode.gain.value = gain;
         }
-        this.updateAudioOutputEnabled();
     }
 
     updateAudioOutputEnabled() {
@@ -2771,6 +2907,8 @@ if (window.postLoad)
 
 window["Module"] = {
     onRuntimeInitialized: myClass.initModule,
+    // Emscripten skips the animation-frame iteration when this returns false.
+    preMainLoop: () => !myClass.soloPaused,
     canvas: document.getElementById('canvas'),
     print: (text) => myClass.processPrintStatement(text),
     // printErr: (text) => myClass.print(text)

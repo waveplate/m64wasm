@@ -10,7 +10,7 @@ function n64DedicatedEncodeInvite(value) {
 }
 
 function n64DedicatedDecodeInvite(value) {
-    if (!/^[A-Za-z0-9_-]{4,768}$/.test(value || ''))
+    if (!/^[A-Za-z0-9_-]{4,768}$/.test(value))
         return null;
     try {
         const base64 = value.replace(/-/g, '+').replace(/_/g, '/') +
@@ -123,6 +123,14 @@ class N64DedicatedNetplayTransport {
                     requireUnreliable: false
                 });
             this.session = session;
+            // Either session promise can reject first. A close during setup
+            // must invalidate the session before the next await resumes.
+            session.closed?.then(
+                (details) => this.webTransportClosed(session, details),
+                (error) => this.webTransportClosed(session, {
+                    closeCode: 0,
+                    reason: error && error.message || 'WebTransport closed'
+                }));
             let readyTimer;
             await Promise.race([
                 session.ready,
@@ -134,9 +142,13 @@ class N64DedicatedNetplayTransport {
             if (this.session !== session || this.readyState >= 2)
                 return;
             const stream = await session.createBidirectionalStream();
+            if (this.session !== session || this.readyState >= 2)
+                return;
             this.streamWriter = stream.writable.getWriter();
             await this.streamWriter.write(
                 new Uint8Array([0x4e, 0x36, 0x34, 0x57, 0x01]));
+            if (this.session !== session || this.readyState >= 2)
+                return;
             if (session.datagrams && session.datagrams.writable &&
                 session.datagrams.readable) {
                 this.datagramWriter = session.datagrams.writable.getWriter();
@@ -146,12 +158,6 @@ class N64DedicatedNetplayTransport {
             this.transportName = 'webtransport';
             this.readyState = 1;
             this.readWebTransport(stream.readable, session);
-            session.closed.then(
-                (details) => this.webTransportClosed(session, details),
-                (error) => this.webTransportClosed(session, {
-                    closeCode: 0,
-                    reason: error && error.message || 'WebTransport closed'
-                }));
             if (this.onopen)
                 this.onopen({ type: 'open', transport: 'webtransport' });
         } catch (error) {
@@ -167,13 +173,17 @@ class N64DedicatedNetplayTransport {
                     // The failed handshake may already have closed the session.
                 }
             }
-            this.session = null;
-            this.streamWriter = null;
-            this.datagramWriter = null;
-            // HTTPS endpoints are intentionally deployable before HTTP/3 is
-            // enabled; retain a transparent secure-WebSocket fallback.
-            this.openWebSocket(true);
+            this.fallbackToWebSocket();
         }
+    }
+
+    fallbackToWebSocket() {
+        // HTTPS endpoints are intentionally deployable before HTTP/3 is
+        // enabled; retain a transparent secure-WebSocket fallback.
+        this.session = null;
+        this.streamWriter = null;
+        this.datagramWriter = null;
+        this.openWebSocket(true);
     }
 
     async readWebTransport(readable, session) {
@@ -266,6 +276,10 @@ class N64DedicatedNetplayTransport {
     webTransportClosed(session, details) {
         if (this.session !== session)
             return;
+        if (this.readyState === 0) {
+            this.fallbackToWebSocket();
+            return;
+        }
         this.emitClose({
             type: 'close',
             code: details && details.closeCode || 0,
@@ -303,27 +317,13 @@ class N64DedicatedNetplayTransport {
 
     static normalizeServerUrl(value) {
         try {
-            let endpoint = String(value || '').trim();
-            const hasScheme = /^[A-Za-z][A-Za-z0-9+.-]*:\/\//i.test(endpoint);
-            if (!hasScheme)
-                endpoint = 'https://' + endpoint;
-            if (!endpoint)
+            const endpoint = String(value || '').trim();
+            const pattern = /^(https:\/\/|wss:\/\/)?[A-Za-z0-9.-]+(?::[0-9]{1,5})?(?:\/[A-Za-z0-9._~!$&'()*+,;=:@%/-]*)?$/i;
+            const match = pattern.exec(endpoint);
+            if (!match)
                 return null;
-            const endpointBody = endpoint.replace(/^https?:\/\//i, '')
-                .replace(/^wss?:\/\//i, '');
-            if (!/^[A-Za-z0-9.-]+(?::[0-9]{1,5})?(?:\/[A-Za-z0-9._~!$&'()*+,;=:@%/-]*)?$/.test(
-                    endpointBody))
-                return null;
-            const url = new URL(endpoint);
-            if ((url.protocol !== 'wss:' && url.protocol !== 'https:') ||
-                url.username || url.password ||
-                url.search || url.hash || !url.hostname)
-                return null;
-            if (!/^(?:\/[A-Za-z0-9._~!$&'()*+,;=:@%/-]*)?$/.test(url.pathname))
-                return null;
-            if (url.port && (Number(url.port) < 1 || Number(url.port) > 65535))
-                return null;
-            return url.toString();
+            const url = new URL(match[1] ? endpoint : 'https://' + endpoint);
+            return url.port === '0' ? null : url.toString();
         } catch (error) {
             return null;
         }
